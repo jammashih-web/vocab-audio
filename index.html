@@ -1158,19 +1158,49 @@ wordlist_40_V0215_20261220_230619.mp3	26	26_consummate	1822.59	1922.84
       currentStartTime = sSec;
       currentEndTime = eSec;
 
-      const path = "audio/" + fName;
+                const path = "audio/" + fName;
+      const targetSec = Math.max(0, sSec - 0.4); // 統一提前 0.4 秒預留網路緩衝空間
+
       if (currentLoadedFile !== path) {
         currentLoadedFile = path;
+        document.getElementById("status").textContent = "⏳ 正在緩衝載入新單元，請稍候...";
+        player.pause();
         player.src = path;
-        player.onloadedmetadata = () => { player.currentTime = sSec; player.play(); };
+        player.load();
+
+        const onReadyNew = () => {
+          player.removeEventListener("canplay", onReadyNew);
+          player.currentTime = targetSec;
+          const onSeekedNew = () => {
+            player.removeEventListener("seeked", onSeekedNew);
+            player.play();
+            document.getElementById("status").textContent = "🔊 正在播放 [" + unitLabel + "] 第 " + secText + " 節：" + wordText;
+          };
+          player.addEventListener("seeked", onSeekedNew);
+        };
+        player.addEventListener("canplay", onReadyNew);
+
       } else {
-        // 若連續播放且檔案相同、秒數無縫銜接，則不中斷音軌直接更新字幕
+        // 同一個音檔內快速切換單字：先暫停、跳轉、等 iPhone 確實抓到該秒數 (seeked) 才播放
         if (!autoAdvance || Math.abs(player.currentTime - sSec) > 1.0) {
-          player.currentTime = sSec;
+          player.pause();
+          document.getElementById("status").textContent = "⏳ 正在定位單字發音...";
+          player.currentTime = targetSec;
+
+          const onSeekedSame = () => {
+            player.removeEventListener("seeked", onSeekedSame);
+            player.play();
+            document.getElementById("status").textContent = "🔊 正在播放 [" + unitLabel + "] 第 " + secText + " 節：" + wordText;
+          };
+          player.addEventListener("seeked", onSeekedSame);
+        } else {
+          player.play();
+          document.getElementById("status").textContent = "🔊 正在播放 [" + unitLabel + "] 第 " + secText + " 節：" + wordText;
         }
-        player.play();
       }
-      document.getElementById("status").textContent = "🔊 正在播放 [" + unitLabel + "] 第 " + secText + " 節：" + wordText;
+
+      }
+
     }
 
     player.addEventListener("timeupdate", function() {
